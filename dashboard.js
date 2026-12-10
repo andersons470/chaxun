@@ -1,6 +1,6 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.4/+esm";
 import { CONFIG, loadSnapshot, makeDisplay, assessPrizeBalances, assessSettlementProgress, formatAmount } from "./dashboard-core.mjs?v=20261210-safe-claim";
-import { HISTORY_CACHE_KEY, BUYBACK_CATEGORIES, loadBuybackHistory, serializeHistoryCache } from "./buyback-history.mjs?v=20261210-marketing";
+import { HISTORY_CACHE_KEY, BUYBACK_CATEGORIES, loadBuybackHistory, serializeHistoryCache } from "./buyback-history.mjs?v=20261210-buyback-breakdown-v1";
 import { checkSafeContext, prepareMarketingClaim, submitMarketingClaim } from "./marketing-claim.mjs?v=20261210-safe-claim";
 
 const refreshButton = document.getElementById("refresh");
@@ -23,6 +23,8 @@ const claimStatus = document.getElementById("claim-status");
 const openSafe = document.getElementById("open-safe");
 const nodes = [...document.querySelectorAll("[data-value]")];
 const historyNodes = [...document.querySelectorAll("[data-history]")];
+const historyDetailNodes = [...document.querySelectorAll("[data-history-detail], [data-history-count], #burn-history-tokens")];
+const historyChecks = ["burn", "tax"].map((key) => document.getElementById(`${key}-history-check`));
 const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
@@ -192,6 +194,31 @@ async function claimMarketing() {
   }
 }
 
+function renderBuybackBreakdown(history) {
+  const values = { ...history.totals, burnFunded: history.burnFunded,
+    burnPending: history.burnPending, taxPending: history.taxPending };
+  for (const node of historyDetailNodes) {
+    if (node.dataset.historyCount) {
+      node.textContent = values[node.dataset.historyCount].toLocaleString("en-US");
+    } else if (node.dataset.historyDetail) {
+      const amount = values[node.dataset.historyDetail];
+      node.textContent = amount === null ? "读取失败" : formatAmount(ethers, amount, 18, "BNB");
+      node.title = amount === null ? "" : `${ethers.formatEther(amount)} BNB`;
+    } else {
+      const decimals = latestSnapshot?.tokenDecimals;
+      node.textContent = decimals == null ? "代币精度未读取" :
+        formatAmount(ethers, values.burnTokens, decimals, latestSnapshot.tokenSymbol);
+    }
+  }
+  for (const [index, balanced] of [history.burnBalanced, history.taxBalanced].entries()) {
+    const node = historyChecks[index];
+    node.classList.toggle("warning", balanced !== true);
+    node.textContent = balanced === true ? "同区块对账一致：累计入池 = 已花费 + 池内剩余（精确到 wei）。"
+      : balanced === false ? "同区块对账不一致，请重新统计并核对链上日志。"
+      : "同区块余额读取失败，暂不能核对入池和支出。";
+  }
+}
+
 async function refreshHistory(snapshotBlock) {
   if (historyBusy) return;
   historyBusy = true;
@@ -210,6 +237,7 @@ async function refreshHistory(snapshotBlock) {
     for (const node of historyNodes) {
       node.textContent = formatAmount(ethers, totals[node.dataset.history], 18, "BNB");
     }
+    renderBuybackBreakdown(history);
     historyStatus.textContent = `统计截至区块 ${history.blockNumber.toLocaleString("en-US")}；${history.usedCache ? "已核对缓存区块并增量更新" : "已扫描合约创建以来的事件"}。`;
     if (history.marketingTotal === null) {
       marketingHistoryStatus.classList.add("warning");
@@ -306,7 +334,14 @@ historyRecalculate.addEventListener("click", () => {
   hasHistory = false;
   hasMarketingHistory = false;
   marketingTotalNode.textContent = "—";
-  for (const node of historyNodes) node.textContent = "—";
+  for (const node of [...historyNodes, ...historyDetailNodes]) {
+    node.textContent = "—";
+    node.removeAttribute("title");
+  }
+  for (const node of historyChecks) {
+    node.classList.remove("warning");
+    node.textContent = "等待同区块对账。";
+  }
   try { localStorage.removeItem(HISTORY_CACHE_KEY); } catch {}
   void refreshHistory(latestSnapshotBlock);
 });
