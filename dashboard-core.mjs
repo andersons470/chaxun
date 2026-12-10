@@ -7,6 +7,7 @@ export const CONFIG = Object.freeze({
   prize: "0x647Ef00485602A559cC95c578a2Bd82c7021Fa38",
   rewards: "0xD02852F9925F3a95Bf82E2D942728185f99eca15",
   buyback: "0x228Bd9F08ADB96615767C0030eD02Ea997342a48",
+  blackhole: "0x000000000000000000000000000000000000dEaD",
   buybackDeploymentBlock: 138304914,
   multicall: "0xcA11bde05977b3631167028862bE2a173976CA11",
   multicallCodeHash: "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
@@ -33,6 +34,7 @@ const ABIS = {
     "function nextTokenEpochToSettle() view returns (uint256)"
   ],
   rewards: [
+    "function marketingWallet() view returns (address)",
     "function founderPoolBalance() view returns (uint256)",
     "function founderOutstandingRewards() view returns (uint256)",
     "function marketingClaimable() view returns (uint256)",
@@ -59,6 +61,10 @@ const ABIS = {
     "function decimals() view returns (uint8)",
     "function symbol() view returns (string)",
     "function balanceOf(address) view returns (uint256)"
+  ],
+  marketingWallet: [
+    "function getOwners() view returns (address[])",
+    "function getThreshold() view returns (uint256)"
   ]
 };
 
@@ -70,9 +76,13 @@ export const READS = [
     { key: `pool${id}TokenOutstanding`, contract: "prize", method: "tokenOutstandingRewards", args: [id], unit: "token" }
   ]),
   { key: "prizeActualBnb", contract: "provider", method: "balance", address: "prize", unit: "bnb" },
+  { key: "vaultActualBnb", contract: "provider", method: "balance", address: "vault", unit: "bnb" },
+  { key: "rewardsActualBnb", contract: "provider", method: "balance", address: "rewards", unit: "bnb" },
+  { key: "buybackActualBnb", contract: "provider", method: "balance", address: "buyback", unit: "bnb" },
   { key: "prizeBnbLiabilities", contract: "prize", method: "totalLiabilities", unit: "bnb" },
   { key: "prizeActualToken", contract: "token", method: "balanceOf", addressArg: "prize", unit: "token" },
   { key: "prizeTokenLiabilities", contract: "prize", method: "totalTokenLiabilities", unit: "token" },
+  { key: "blackholeTokenBalance", contract: "token", method: "balanceOf", addressArg: "blackhole", unit: "token" },
   { key: "taxBuyback", contract: "buyback", method: "pendingTaxBuybackBNB", unit: "bnb" },
   { key: "burnBuyback", contract: "buyback", method: "pendingBurnBuybackBNB", unit: "bnb" },
   { key: "userBuyback", contract: "buyback", method: "pendingUserBuybackBNB", unit: "bnb" },
@@ -109,7 +119,8 @@ const VALIDATION_READS = [
   { key: "rewards", contract: "vault", method: "rewardDistributor" },
   { key: "buyback", contract: "vault", method: "buybackExecutor" },
   { key: "decimals", contract: "token", method: "decimals" },
-  { key: "symbol", contract: "token", method: "symbol" }
+  { key: "symbol", contract: "token", method: "symbol" },
+  { key: "marketingWallet", contract: "rewards", method: "marketingWallet" }
 ];
 
 export function formatAmount(ethers, value, decimals, unit) {
@@ -174,6 +185,44 @@ export async function loadSnapshot(ethers, provider, config = CONFIG) {
   const rawSymbol = validated.symbol.ok ? validated.symbol.value : "";
   const tokenSymbol = typeof rawSymbol === "string" && rawSymbol.trim() ? rawSymbol.trim().slice(0, 16) : "项目代币";
 
+  const address = validated.marketingWallet?.ok ? validated.marketingWallet.value : null;
+  const marketingWallet = { address: null, balance: { ok: false }, code: null, owners: null, threshold: null };
+  if (typeof address === "string" && ethers.isAddress(address) && address !== ethers.ZeroAddress) {
+    marketingWallet.address = address;
+    const marketingCalls = [
+      { target: config.multicall, allowFailure: true,
+        callData: interfaces.multicall.encodeFunctionData("getEthBalance", [address]) },
+      { target: address, allowFailure: true,
+        callData: interfaces.marketingWallet.encodeFunctionData("getOwners") },
+      { target: address, allowFailure: true,
+        callData: interfaces.marketingWallet.encodeFunctionData("getThreshold") }
+    ];
+    const [extra, codeResult] = await Promise.allSettled([
+      provider.call({ to: config.multicall,
+        data: interfaces.multicall.encodeFunctionData("aggregate3", [marketingCalls]),
+        blockTag: block.number, gasLimit: 1000000n }),
+      provider.getCode(address, block.number)
+    ]);
+    if (codeResult.status === "fulfilled") marketingWallet.code = codeResult.value;
+    if (extra.status === "fulfilled") {
+      try {
+        const entries = interfaces.multicall.decodeFunctionResult("aggregate3", extra.value)[0];
+        if (entries.length === marketingCalls.length) {
+          if (entries[0].success) {
+            marketingWallet.balance = { ok: true,
+              value: interfaces.multicall.decodeFunctionResult("getEthBalance", entries[0].returnData)[0] };
+          }
+          if (entries[1].success && entries[2].success) {
+            marketingWallet.owners = interfaces.marketingWallet.decodeFunctionResult("getOwners", entries[1].returnData)[0].length;
+            marketingWallet.threshold = interfaces.marketingWallet.decodeFunctionResult("getThreshold", entries[2].returnData)[0];
+          }
+        }
+      } catch {
+        // Partial marketing-wallet reads must not invalidate the remaining snapshot.
+      }
+    }
+  }
+
   const confirmedBlock = await provider.getBlock(block.number);
   if (!block.hash || !confirmedBlock?.hash ||
       block.hash.toLowerCase() !== confirmedBlock.hash.toLowerCase()) {
@@ -181,7 +230,7 @@ export async function loadSnapshot(ethers, provider, config = CONFIG) {
   }
   const values = Object.fromEntries(READS.map((read, index) => [read.key, results[index + VALIDATION_READS.length]]));
   return {
-    block, values, tokenDecimals, tokenSymbol,
+    block, values, tokenDecimals, tokenSymbol, marketingWallet,
     currentEpoch: BigInt(Math.floor((block.timestamp + 28800) / 43200)),
     currentFounderDay: BigInt(Math.floor(block.timestamp / 86400))
   };
@@ -202,6 +251,34 @@ export function makeDisplay(ethers, snapshot) {
       : formatAmount(ethers, result.value, read.unit === "bnb" ? 18 : snapshot.tokenDecimals,
         read.unit === "bnb" ? "BNB" : snapshot.tokenSymbol);
     display[read.key] = { text, failed: false };
+  }
+  const sum = (keys, unit) => {
+    const entries = keys.map((key) => snapshot.values[key]);
+    if (entries.some((entry) => !entry?.ok || typeof entry.value !== "bigint") ||
+        (unit === "token" && snapshot.tokenDecimals === null)) return { text: "读取失败", failed: true };
+    const total = entries.reduce((value, entry) => value + entry.value, 0n);
+    return { text: formatAmount(ethers, total, unit === "bnb" ? 18 : snapshot.tokenDecimals,
+      unit === "bnb" ? "BNB" : snapshot.tokenSymbol), failed: false };
+  };
+  display.userBnbClaimable = sum(["matrixClaimable", "directClaimable", "teamClaimable"], "bnb");
+  display.businessActualBnb = sum(["vaultActualBnb", "rewardsActualBnb", "prizeActualBnb", "buybackActualBnb"], "bnb");
+  display.prizeBnbOutstandingTotal = sum([5, 6, 7].map((id) => `pool${id}BnbOutstanding`), "bnb");
+  display.prizeTokenOutstandingTotal = sum([5, 6, 7].map((id) => `pool${id}TokenOutstanding`), "token");
+  const wallet = snapshot.marketingWallet;
+  display.marketingWalletBnb = wallet?.balance?.ok && typeof wallet.balance.value === "bigint"
+    ? { text: formatAmount(ethers, wallet.balance.value, 18, "BNB"), failed: false }
+    : { text: "读取失败", failed: true };
+  if (typeof wallet?.owners === "number" && typeof wallet.threshold === "bigint" &&
+      wallet.threshold > 0n && wallet.threshold <= BigInt(wallet.owners)) {
+    display.marketingControl = { text: `${wallet.owners} 个持有人，需 ${wallet.threshold} 个批准`, failed: false };
+  } else if (wallet?.code === "0x") {
+    display.marketingControl = { text: "地址无合约代码，控制权需核实", failed: false };
+  } else {
+    display.marketingControl = { text: "未识别，需核实账户控制方式", failed: true };
+  }
+  for (const key of ["userBnbClaimable", "businessActualBnb", "prizeBnbOutstandingTotal", "prizeTokenOutstandingTotal",
+    "marketingWalletBnb", "marketingControl"]) {
+    if (display[key].failed) failures++;
   }
   display.currentEpoch = { text: snapshot.currentEpoch.toString(), failed: false };
   const founder = snapshot.values.founderDay;
@@ -224,4 +301,19 @@ export function assessPrizeBalances(snapshot) {
     return { state: "warning", message: "注意：礼池实际资产低于对应账本总额，请核对链上资产及代币转账行为。" };
   }
   return { state: "ok", message: "本区块礼池实际 BNB 和代币均不低于对应账本总额；多余资产不一定已计入奖池。" };
+}
+
+export function assessSettlementProgress(snapshot) {
+  const bnb = snapshot.values.bnbEpoch;
+  const token = snapshot.values.tokenEpoch;
+  const current = snapshot.currentEpoch;
+  if (!bnb?.ok || !token?.ok || typeof bnb.value !== "bigint" ||
+      typeof token.value !== "bigint" || typeof current !== "bigint" ||
+      bnb.value > current || token.value > current) {
+    return { state: "unknown", message: "结算进度读取不完整或异常，无法判断是否追平。" };
+  }
+  if (bnb.value < current || token.value < current) {
+    return { state: "behind", message: "礼池存在未追平周期。此前结算模拟曾超过单笔 Gas 上限；当前是否仍超限需另行模拟，不能仅凭周期差判断。" };
+  }
+  return { state: "caught-up", message: "礼池周期已追平；用户是否可领取仍取决于各自账目及领取条件。" };
 }
