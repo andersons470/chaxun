@@ -42,6 +42,7 @@ let latestSnapshot = null;
 let safeSdk = null;
 let safeInfo = null;
 let ordinaryWallet = null;
+let walletSyncVersion = 0;
 let claimBusy = false;
 let proposalLocked = false;
 try { historyRaw = localStorage.getItem(HISTORY_CACHE_KEY); } catch {}
@@ -57,6 +58,11 @@ function setStatus(text, kind) {
 
 function updateWalletStatus() {
   claimMarketingButton.disabled = true;
+  connectWalletButton.textContent = safeSdk && safeInfo
+    ? "已连接 Safe"
+    : ordinaryWallet
+      ? `${ordinaryWallet.address.slice(0, 6)}...${ordinaryWallet.address.slice(-4)}`
+      : "连接钱包";
   const marketing = latestSnapshot?.marketingWallet?.address;
   if (marketing) openSafe.href = `https://app.safe.global/home?safe=${encodeURIComponent(`bnb:${marketing}`)}`;
   if (safeSdk && safeInfo) {
@@ -81,24 +87,45 @@ function updateWalletStatus() {
   }
 }
 
+async function syncWallet(accounts) {
+  const version = ++walletSyncVersion;
+  try {
+    const provider = window.ethereum;
+    if (!provider?.request) return;
+    const currentAccounts = accounts ?? await provider.request({ method: "eth_accounts" });
+    const chainId = await provider.request({ method: "eth_chainId" });
+    if (version !== walletSyncVersion || safeSdk) return;
+    ordinaryWallet = Array.isArray(currentAccounts) && ethers.isAddress(currentAccounts[0])
+      ? { address: ethers.getAddress(currentAccounts[0]), chainId }
+      : null;
+    updateWalletStatus();
+  } catch {
+    if (version !== walletSyncVersion || safeSdk) return;
+    ordinaryWallet = null;
+    updateWalletStatus();
+    walletStatus.textContent = "无法读取钱包状态，请检查钱包后重试。";
+  }
+}
+
 async function connectWallet() {
   if (safeSdk && safeInfo) {
     updateWalletStatus();
     return;
   }
   if (!window.ethereum?.request) {
-    walletStatus.textContent = "未检测到浏览器钱包。请安装钱包，或在 Safe 多签内打开看板。";
+    walletStatus.textContent = "未检测到浏览器钱包，请使用安装钱包扩展的浏览器或钱包内置浏览器。";
     return;
   }
   connectWalletButton.disabled = true;
+  walletStatus.textContent = "请在钱包中确认连接。";
   try {
     const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-    const chainId = await window.ethereum.request({ method: "eth_chainId" });
     if (!Array.isArray(accounts) || !ethers.isAddress(accounts[0])) throw new Error("未获取到钱包地址。");
-    ordinaryWallet = { address: ethers.getAddress(accounts[0]), chainId };
-    updateWalletStatus();
+    await syncWallet(accounts);
   } catch (error) {
-    walletStatus.textContent = error?.code === 4001 ? "已取消连接钱包。" : "钱包连接失败，请检查钱包后重试。";
+    walletStatus.textContent = error?.code === 4001 ? "已取消连接钱包。"
+      : error?.code === -32002 ? "钱包已有待处理的连接请求，请打开钱包确认。"
+      : "钱包连接失败，请检查钱包后重试。";
   } finally {
     connectWalletButton.disabled = false;
   }
@@ -268,9 +295,10 @@ async function refresh() {
 refreshButton.addEventListener("click", refresh);
 connectWalletButton.addEventListener("click", connectWallet);
 claimMarketingButton.addEventListener("click", claimMarketing);
-if (window.ethereum?.on) {
-  window.ethereum.on("accountsChanged", () => { ordinaryWallet = null; updateWalletStatus(); });
-  window.ethereum.on("chainChanged", () => { ordinaryWallet = null; updateWalletStatus(); });
+if (window.ethereum?.request) {
+  window.ethereum.on?.("accountsChanged", (accounts) => { void syncWallet(accounts); });
+  window.ethereum.on?.("chainChanged", () => { void syncWallet(); });
+  void syncWallet();
 }
 historyRecalculate.addEventListener("click", () => {
   if (historyBusy || latestSnapshotBlock === null) return;
