@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>世界礼物 | 内部资金看板</title>
+  <link rel="stylesheet" href="./style.css?v=20261210-multicall-history">
+  <script type="module" src="./dashboard.js?v=20261210-multicall-history"></script>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <p class="eyebrow">WORLD GIFT / INTERNAL</p>
+      <h1>资金与奖池看板</h1>
+      <p class="subtitle">BSC 主网 · 只读查询 · 无需连接钱包</p>
+    </div>
+    <button id="refresh" type="button">刷新数据</button>
+  </header>
+
+  <main>
+    <div class="status-bar" role="status" aria-live="polite">
+      <span id="status" class="status loading">正在读取链上数据</span>
+      <span>区块：<strong id="block">—</strong></span>
+      <span>区块时间：<strong id="block-time">—</strong></span>
+      <span>本机更新：<strong id="updated">—</strong></span>
+    </div>
+    <p id="notice" class="notice" hidden></p>
+    <p class="hint">同次刷新使用同一区块。账本余额不等于个人可提现余额；数据缺失显示“读取失败”，不会按零处理。</p>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>三羊礼池</h2><p>待分配包含尚未结算的资金；已划拨余额可能包含正在处理的结算。</p></div>
+        <a data-link="prize" target="_blank" rel="noopener noreferrer">查看礼池合约 ↗</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>礼池</th><th>BNB 待分配</th><th>BNB 已划拨未领取</th><th>代币待分配</th><th>代币已划拨未领取</th></tr></thead>
+          <tbody>
+            <tr><th>丰礼池 · LV5</th><td data-value="pool5BnbAvailable">—</td><td data-value="pool5BnbOutstanding">—</td><td data-value="pool5TokenAvailable">—</td><td data-value="pool5TokenOutstanding">—</td></tr>
+            <tr><th>盛礼池 · LV6</th><td data-value="pool6BnbAvailable">—</td><td data-value="pool6BnbOutstanding">—</td><td data-value="pool6TokenAvailable">—</td><td data-value="pool6TokenOutstanding">—</td></tr>
+            <tr><th>尊礼池 · LV7</th><td data-value="pool7BnbAvailable">—</td><td data-value="pool7BnbOutstanding">—</td><td data-value="pool7TokenAvailable">—</td><td data-value="pool7TokenOutstanding">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="metrics compact">
+        <div><span>礼池合约实际 BNB</span><strong data-value="prizeActualBnb">—</strong></div>
+        <div><span>礼池 BNB 账本总额</span><strong data-value="prizeBnbLiabilities">—</strong></div>
+        <div><span>礼池合约实际代币</span><strong data-value="prizeActualToken">—</strong></div>
+        <div><span>礼池代币账本总额</span><strong data-value="prizeTokenLiabilities">—</strong></div>
+      </div>
+      <p id="solvency" class="footnote">资产与账本差异将在数据读取后显示。</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>回购与待处理资金</h2><p>这些是独立用途的账本余额，不能相加当作可提现资金。</p></div>
+        <a data-link="buyback" target="_blank" rel="noopener noreferrer">查看回购合约 ↗</a>
+      </div>
+      <div class="metrics">
+        <div><span>交易税 20% 回购池</span><strong data-value="taxBuyback">—</strong><small>待按规则回购销毁</small></div>
+        <div><span>销毁回购池</span><strong data-value="burnBuyback">—</strong><small>其他分流形成的销毁回购</small></div>
+        <div><span>用户锁仓回购</span><strong data-value="userBuyback">—</strong><small>待回购 BNB</small></div>
+        <div><span>回购重试队列</span><strong data-value="swapRetryBnb">—</strong><small>队列任务 <b data-value="swapRetryCount">—</b> 条</small></div>
+        <div><span>已锁定税收回购预算</span><strong data-value="taxBudget">—</strong><small>包含在交易税回购池中，不重复相加</small></div>
+        <div><span>锁仓代币负债</span><strong data-value="vestingTokens">—</strong><small>已回购、尚未领取的锁仓代币</small></div>
+        <div><span>触发服务费用池</span><strong data-value="triggerFee">—</strong><small>自动触发费用储备</small></div>
+        <div><span>羊群失败退款</span><strong data-value="failedRefund">—</strong><small>已记账、尚未领取的 BNB</small></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>累计已回购 BNB</h2><p>按成功回购事件统计，失败和排队中的任务不计入。</p></div>
+        <button id="history-recalculate" class="secondary" type="button" disabled>重新统计</button>
+      </div>
+      <p id="history-status" class="footnote" role="status" aria-live="polite">等待读取区块后扫描历史事件。</p>
+      <div class="metrics compact">
+        <div><span>累计回购合计</span><strong data-history="total">—</strong></div>
+        <div><span>羊群分红回购</span><strong data-history="dividend">—</strong></div>
+        <div><span>三羊礼池回购</span><strong data-history="world">—</strong></div>
+        <div><span>用户锁仓回购</span><strong data-history="user">—</strong></div>
+        <div><span>销毁回购</span><strong data-history="burn">—</strong></div>
+        <div><span>交易税 20% 回购</span><strong data-history="tax">—</strong></div>
+      </div>
+      <p class="footnote">首次打开需分段扫描链上历史；后续使用本机缓存并检查区块，统计会落后最新区块至少 20 块。</p>
+    </section>
+
+    <div class="columns">
+      <section class="panel">
+        <div class="section-heading"><div><h2>联创与营销</h2><p>奖励分发合约账本</p></div><a data-link="rewards" target="_blank" rel="noopener noreferrer">查看合约 ↗</a></div>
+        <div class="list">
+          <div><span>联创池待分配</span><strong data-value="founderPool">—</strong></div>
+          <div><span>联创已划拨未领取</span><strong data-value="founderOutstanding">—</strong></div>
+          <div><span>营销地址待领取</span><strong data-value="marketing">—</strong></div>
+          <div><span>金库待处理税收</span><strong data-value="pendingTax">—</strong></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="section-heading"><div><h2>羊群与其他奖励</h2><p>已回购代币与 BNB 奖励分开计算</p></div></div>
+        <div class="list">
+          <div><span>羊群待分配代币</span><strong data-value="dividendPending">—</strong></div>
+          <div><span>羊群已分配未领取代币</span><strong data-value="dividendOutstanding">—</strong></div>
+          <div><span>公排待结算 BNB</span><strong data-value="matrixPending">—</strong></div>
+          <div><span>公排已分配待领取</span><strong data-value="matrixClaimable">—</strong></div>
+          <div><span>直推已分配待领取</span><strong data-value="directClaimable">—</strong></div>
+          <div><span>团队已分配待领取</span><strong data-value="teamClaimable">—</strong></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="section-heading"><div><h2>结算进度</h2><p>仅用于观察，页面不会触发结算或回购。</p></div></div>
+      <div class="metrics compact">
+        <div><span>当前礼池周期</span><strong data-value="currentEpoch">—</strong></div>
+        <div><span>BNB 礼池待结算周期</span><strong data-value="bnbEpoch">—</strong></div>
+        <div><span>代币礼池待结算周期</span><strong data-value="tokenEpoch">—</strong></div>
+        <div><span>联创待结算日 / 当前日</span><strong data-value="founderProgress">—</strong></div>
+      </div>
+    </section>
+    <footer>每 30 秒自动刷新 · 数字为链上账本快照 · 项目代币数量使用链上精度</footer>
+  </main>
+</body>
+</html>
