@@ -4,17 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>世界礼物 | 内部资金看板</title>
-  <link rel="stylesheet" href="./style.css?v=20261210-multicall-history">
-  <script type="module" src="./dashboard.js?v=20261210-multicall-history"></script>
+  <link rel="stylesheet" href="./style.css?v=20261210-safe-claim">
+  <script type="module" src="./dashboard.js?v=20261210-safe-claim"></script>
 </head>
 <body>
   <header class="header">
     <div>
       <p class="eyebrow">WORLD GIFT / INTERNAL</p>
       <h1>资金与奖池看板</h1>
-      <p class="subtitle">BSC 主网 · 只读查询 · 无需连接钱包</p>
+      <p class="subtitle">BSC 主网 · 查询无需钱包 · 营销领取需多签确认</p>
     </div>
-    <button id="refresh" type="button">刷新数据</button>
+    <div class="header-actions">
+      <button id="connect-wallet" class="secondary" type="button">连接钱包</button>
+      <button id="refresh" type="button">刷新数据</button>
+    </div>
   </header>
 
   <main>
@@ -26,6 +29,75 @@
     </div>
     <p id="notice" class="notice" hidden></p>
     <p class="hint">同次刷新使用同一区块。账本余额不等于个人可提现余额；数据缺失显示“读取失败”，不会按零处理。</p>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>资金可动情况</h2><p>按资金用途和领取条件整理，不代表管理员可以自由支配。</p></div>
+      </div>
+      <p id="settlement-context" class="funds-notice">正在核对礼池结算进度。</p>
+      <div class="metrics compact">
+        <div><span>四个业务合约实际 BNB 合计</span><strong data-value="businessActualBnb">—</strong><small>包含用户奖励和专款，不等于可提现余额</small></div>
+        <div><span>金库实际 BNB</span><strong data-value="vaultActualBnb">—</strong></div>
+        <div><span>奖励合约实际 BNB</span><strong data-value="rewardsActualBnb">—</strong></div>
+        <div><span>回购合约实际 BNB</span><strong data-value="buybackActualBnb">—</strong><small>礼池实际余额在下方显示</small></div>
+      </div>
+      <p class="footnote">合计包括金库、奖励、礼池和回购合约，不包含营销钱包自身余额；下方各分类为合约内账本或钱包余额，不应再与合计重复相加。</p>
+      <div class="funds-group">
+        <h3>满足条件后可领取</h3>
+        <div class="table-wrap"><table class="funds-table">
+          <thead><tr><th>资金</th><th>链上金额</th><th>领取条件</th></tr></thead>
+          <tbody>
+            <tr><th>营销钱包已有余额</th><td data-value="marketingWalletBnb">—</td><td>钱包本身的 BNB；需按账户控制规则操作</td></tr>
+            <tr><th>营销合约待领取</th><td data-value="marketing">—</td><td>需营销地址发起领取；不含上方钱包余额</td></tr>
+            <tr><th>直推、矩阵、团队已分配</th><td data-value="userBnbClaimable">—</td><td>各用户领取自己的奖励，合计为三类账本之和</td></tr>
+            <tr><th>联创已分配未领取</th><td data-value="founderOutstanding">—</td><td>符合条件的联创按已结算日期领取</td></tr>
+            <tr><th>羊群已分配未领取</th><td data-value="dividendOutstanding">—</td><td>对应用户按规则领取</td></tr>
+            <tr><th>用户回购待释放代币</th><td data-value="vestingTokens">—</td><td>按订单和释放进度领取，不代表全部已解锁</td></tr>
+            <tr><th>三羊礼池已划拨 BNB</th><td data-value="prizeBnbOutstandingTotal">—</td><td>仅已结算周期、符合条件的用户可能领取</td></tr>
+            <tr><th>三羊礼池已划拨代币</th><td data-value="prizeTokenOutstandingTotal">—</td><td>仅已结算周期、符合条件的用户可能领取</td></tr>
+          </tbody>
+        </table></div>
+        <p class="footnote">营销地址：<a id="marketing-wallet-address" target="_blank" rel="noopener noreferrer">读取中</a>；账户规则：<strong data-value="marketingControl">—</strong>。账户规则仅为链上读取结果，不代表当前已掌握签名权，也不保证交易成功。</p>
+        <div class="claim-box">
+          <strong>领取营销资金</strong>
+          <p id="wallet-status" class="footnote" role="status" aria-live="polite">尚未连接钱包。在 Safe 多签内打开看板可发起领取提案。</p>
+          <div class="claim-actions">
+            <button id="claim-marketing" type="button" disabled>发起营销领取提案</button>
+            <a id="open-safe" href="https://app.safe.global/" target="_blank" rel="noopener noreferrer">打开 Safe 多签 ↗</a>
+          </div>
+          <p id="claim-status" class="footnote" role="status" aria-live="polite">领取到链上配置的营销多签，须在 Safe 中审批并执行；不是转入连接的个人钱包。提交前请先检查 Safe 队列，避免重复提案。</p>
+        </div>
+      </div>
+      <div class="funds-group">
+        <h3>只能按指定用途使用</h3>
+        <div class="table-wrap"><table class="funds-table">
+          <thead><tr><th>资金</th><th>链上金额</th><th>使用限制</th></tr></thead>
+          <tbody>
+            <tr><th>交易税回购池</th><td data-value="taxBuyback">—</td><td>按规则回购销毁，不能任意提现</td></tr>
+            <tr><th>销毁回购池</th><td data-value="burnBuyback">—</td><td>按规则回购销毁，不能任意提现</td></tr>
+            <tr><th>用户回购等待资金</th><td data-value="userBuyback">—</td><td>用于对应用户回购，受执行条件限制</td></tr>
+            <tr><th>金库待处理税收</th><td data-value="pendingTax">—</td><td>按原合约规则分配，不能直接转入新金库</td></tr>
+            <tr><th>触发服务费用池</th><td data-value="triggerFee">—</td><td>用于合约指定的触发服务</td></tr>
+            <tr><th>回购重试资金</th><td data-value="swapRetryBnb">—</td><td>按队列规则处理；当前任务 <b data-value="swapRetryCount">—</b> 条</td></tr>
+            <tr><th>羊群失败退款</th><td data-value="failedRefund">—</td><td>对应用户按退款规则领取</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="funds-group">
+        <h3>等待结算或处理</h3>
+        <div class="table-wrap"><table class="funds-table">
+          <thead><tr><th>资金</th><th>链上金额</th><th>当前限制</th></tr></thead>
+          <tbody>
+            <tr><th>三羊礼池实际 BNB</th><td data-value="prizeActualBnb">—</td><td>包含待分配及已划拨资金，未发现整体迁出入口</td></tr>
+            <tr><th>三羊礼池实际代币</th><td data-value="prizeActualToken">—</td><td>包含待分配及已划拨资金，未发现整体迁出入口</td></tr>
+            <tr><th>联创池待分配</th><td data-value="founderPool">—</td><td>需按规则结算，日结算受礼池进度影响</td></tr>
+            <tr><th>公排待处理奖励</th><td data-value="matrixPending">—</td><td>等待相关订单处理，不等于已可领取</td></tr>
+            <tr><th>羊群待分配代币</th><td data-value="dividendPending">—</td><td>等待按订单和结算规则处理</td></tr>
+          </tbody>
+        </table></div>
+        <p class="footnote">礼池实际余额已包含上方“已划拨”金额，请勿重复相加。上述限制根据当前已核验入口整理，不代表已证明不存在任何间接路径。</p>
+      </div>
+    </section>
 
     <section class="panel">
       <div class="section-heading">
@@ -85,6 +157,17 @@
       <p class="footnote">首次打开需分段扫描链上历史；后续使用本机缓存并检查区块，统计会落后最新区块至少 20 块。</p>
     </section>
 
+    <section class="panel">
+      <div class="section-heading">
+        <div><h2>黑洞地址代币余额</h2><p>查看黑洞地址当前持有的项目代币数量。</p></div>
+        <a data-link="blackhole" target="_blank" rel="noopener noreferrer">查看黑洞地址 ↗</a>
+      </div>
+      <div class="metrics compact">
+        <div><span>黑洞地址当前余额</span><strong data-value="blackholeTokenBalance">—</strong><small>地址：0x0000...dEaD</small></div>
+      </div>
+      <p class="footnote">该余额可能包含任何人直接转入的代币，并非全部来自回购；不包含通过减少总供应量实现的销毁。</p>
+    </section>
+
     <div class="columns">
       <section class="panel">
         <div class="section-heading"><div><h2>联创与营销</h2><p>奖励分发合约账本</p></div><a data-link="rewards" target="_blank" rel="noopener noreferrer">查看合约 ↗</a></div>
@@ -92,8 +175,10 @@
           <div><span>联创池待分配</span><strong data-value="founderPool">—</strong></div>
           <div><span>联创已划拨未领取</span><strong data-value="founderOutstanding">—</strong></div>
           <div><span>营销地址待领取</span><strong data-value="marketing">—</strong></div>
+          <div><span>营销累计产生</span><strong id="marketing-total">—</strong></div>
           <div><span>金库待处理税收</span><strong data-value="pendingTax">—</strong></div>
         </div>
+        <p id="marketing-history-status" class="footnote" role="status" aria-live="polite">营销累计等待读取历史事件。</p>
       </section>
       <section class="panel">
         <div class="section-heading"><div><h2>羊群与其他奖励</h2><p>已回购代币与 BNB 奖励分开计算</p></div></div>
