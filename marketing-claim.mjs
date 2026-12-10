@@ -54,7 +54,7 @@ export async function prepareMarketingClaim(ethers, provider, config, safeInfo) 
     throw new Error("预检期间区块发生变化，请重试。");
   }
   return { amount, marketingWallet: ethers.getAddress(marketingWallet),
-    blockNumber: block.number, transaction };
+    blockNumber: block.number, blockHash: block.hash, transaction };
 }
 
 export async function submitMarketingClaim(ethers, provider, config, sdk) {
