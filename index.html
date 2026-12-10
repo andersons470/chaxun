@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>世界礼物 | 内部资金看板</title>
   <link rel="stylesheet" href="./style.css?v=20261210-safe-claim">
-  <script type="module" src="./dashboard.js?v=20261210-safe-claim"></script>
+  <script type="module" src="./dashboard.js?v=20261210-wallet-connect"></script>
 </head>
 <body>
   <header class="header">
@@ -17,6 +17,7 @@
     <div class="header-actions">
       <button id="connect-wallet" class="secondary" type="button">连接钱包</button>
       <button id="refresh" type="button">刷新数据</button>
+      <p id="wallet-status" class="footnote" role="status" aria-live="polite">尚未连接钱包。在 Safe 多签内打开看板可发起领取提案。</p>
     </div>
   </header>
 
@@ -60,7 +61,6 @@
         <p class="footnote">营销地址：<a id="marketing-wallet-address" target="_blank" rel="noopener noreferrer">读取中</a>；账户规则：<strong data-value="marketingControl">—</strong>。账户规则仅为链上读取结果，不代表当前已掌握签名权，也不保证交易成功。</p>
         <div class="claim-box">
           <strong>领取营销资金</strong>
-          <p id="wallet-status" class="footnote" role="status" aria-live="polite">尚未连接钱包。在 Safe 多签内打开看板可发起领取提案。</p>
           <div class="claim-actions">
             <button id="claim-marketing" type="button" disabled>发起营销领取提案</button>
             <a id="open-safe" href="https://app.safe.global/" target="_blank" rel="noopener noreferrer">打开 Safe 多签 ↗</a>
