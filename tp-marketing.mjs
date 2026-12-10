@@ -14,6 +14,29 @@ const ABI = [
   "event MarketingClaimed(address indexed wallet,uint256 amount)"
 ];
 
+export async function switchToBsc(injected) {
+  const chainId = "0x38";
+  const readChain = () => injected.request({ method: "eth_chainId" });
+  const switchChain = () => injected.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
+  if (await readChain() === chainId) return true;
+  try {
+    await switchChain();
+  } catch (error) {
+    if (error?.code !== 4902) throw error;
+    await injected.request({
+      method: "wallet_addEthereumChain",
+      params: [{
+        chainId, chainName: "BNB Smart Chain",
+        nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
+        rpcUrls: ["https://bsc-dataseed.bnbchain.org"],
+        blockExplorerUrls: ["https://bscscan.com"]
+      }]
+    });
+    if (await readChain() !== chainId) await switchChain();
+  }
+  return await readChain() === chainId;
+}
+
 export async function readTpClaim(ethers, provider, config, marketingWallet) {
   const prepared = await prepareMarketingClaim(ethers, provider, config, { safeAddress: marketingWallet, chainId: 56 });
   const safe = new ethers.Contract(prepared.marketingWallet, ABI, provider);
