@@ -8,6 +8,7 @@
 body { margin: 0; }
 .header, main { max-width: 1320px; margin: 0 auto; }
 .header { padding: 28px 24px 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.header-actions, .claim-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .eyebrow { color: #668092; font-size: 11px; letter-spacing: .14em; margin: 0 0 7px; }
 h1 { margin: 0; font-size: 26px; }
 .subtitle, .section-heading p { color: #758394; margin: 7px 0 0; font-size: 13px; line-height: 1.5; }
@@ -43,6 +44,18 @@ tbody th { font-weight: 600; }
 .metrics small b { color: #526476; }
 .footnote { color: #788897; margin: 13px 0 0; font-size: 12px; line-height: 1.6; }
 .footnote.warning { color: #aa3e36; }
+.funds-notice { background: #f1f6f9; color: #426077; border-radius: 6px; padding: 11px 13px; font-size: 13px; line-height: 1.6; }
+.funds-notice.warning { background: #fff7ea; color: #805020; }
+.funds-group { margin-top: 22px; }
+.funds-group h3 { margin: 0 0 10px; font-size: 14px; color: #33536a; }
+.funds-table { min-width: 620px; }
+.funds-table th:nth-child(2), .funds-table td:nth-child(2) { text-align: right; }
+.funds-table th:last-child, .funds-table td:last-child { text-align: left; white-space: normal; line-height: 1.5; }
+#marketing-wallet-address { overflow-wrap: anywhere; white-space: normal; }
+.claim-box { margin-top: 15px; padding: 14px; border: 1px solid #dce7ee; border-radius: 6px; background: #f8fbfd; font-size: 13px; }
+.claim-actions { margin-top: 12px; }
+.claim-box .footnote { margin-top: 8px; }
+.claim-box a { white-space: normal; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .list > div { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid #edf1f4; font-size: 13px; }
 .list > div:last-child { border: 0; }
