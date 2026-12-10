@@ -1,7 +1,7 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.4/+esm";
 import { CONFIG, loadSnapshot, makeDisplay, assessPrizeBalances, assessSettlementProgress, formatAmount } from "./dashboard-core.mjs?v=20261210-safe-claim";
 import { HISTORY_CACHE_KEY, BUYBACK_CATEGORIES, loadBuybackHistory, serializeHistoryCache } from "./buyback-history.mjs?v=20261210-buyback-breakdown-v1";
-import { checkSafeContext, prepareMarketingClaim, submitMarketingClaim } from "./marketing-claim.mjs?v=20261210-safe-claim";
+import { readTpClaim, makeTpAction, verifyTpExecution } from "./tp-marketing.mjs?v=20261210-tp-multisig-v1";
 
 const refreshButton = document.getElementById("refresh");
 const historyRecalculate = document.getElementById("history-recalculate");
@@ -20,7 +20,7 @@ const connectWalletButton = document.getElementById("connect-wallet");
 const claimMarketingButton = document.getElementById("claim-marketing");
 const walletStatus = document.getElementById("wallet-status");
 const claimStatus = document.getElementById("claim-status");
-const openSafe = document.getElementById("open-safe");
+const claimProgress = document.getElementById("claim-progress");
 const nodes = [...document.querySelectorAll("[data-value]")];
 const historyNodes = [...document.querySelectorAll("[data-history]")];
 const historyDetailNodes = [...document.querySelectorAll("[data-history-detail], [data-history-count], #burn-history-tokens")];
@@ -41,12 +41,12 @@ let hasMarketingHistory = false;
 let historyRaw = null;
 let latestSnapshotBlock = null;
 let latestSnapshot = null;
-let safeSdk = null;
-let safeInfo = null;
 let ordinaryWallet = null;
 let walletSyncVersion = 0;
 let claimBusy = false;
-let proposalLocked = false;
+let claimState = null;
+let claimLocked = false;
+let claimReadVersion = 0;
 try { historyRaw = localStorage.getItem(HISTORY_CACHE_KEY); } catch {}
 
 for (const link of document.querySelectorAll("[data-link]")) {
@@ -60,33 +60,44 @@ function setStatus(text, kind) {
 
 function updateWalletStatus() {
   claimMarketingButton.disabled = true;
-  connectWalletButton.textContent = safeSdk && safeInfo
-    ? "已连接 Safe"
-    : ordinaryWallet
-      ? `${ordinaryWallet.address.slice(0, 6)}...${ordinaryWallet.address.slice(-4)}`
-      : "连接钱包";
-  const marketing = latestSnapshot?.marketingWallet?.address;
-  if (marketing) openSafe.href = `https://app.safe.global/home?safe=${encodeURIComponent(`bnb:${marketing}`)}`;
-  if (safeSdk && safeInfo) {
-    if (!marketing) {
-      walletStatus.textContent = "已连接 Safe，正在等待链上营销地址；未核实前不能发起提案。";
-      return;
-    }
-    try {
-      checkSafeContext(ethers, safeInfo, marketing);
-      walletStatus.textContent = `已连接营销 Safe：${safeInfo.safeAddress}。提案需要 Safe 持有人审批和执行。`;
-      claimMarketingButton.disabled = claimBusy || proposalLocked;
-    } catch (error) {
-      walletStatus.textContent = error.message;
-    }
+  const address = ordinaryWallet?.address;
+  connectWalletButton.textContent = address ? `${address.slice(0, 6)}...${address.slice(-4)}` : "连接钱包";
+  const owner = address && claimState?.owners.includes(address);
+  const onBsc = ordinaryWallet?.chainId === "0x38";
+  walletStatus.textContent = !address ? "请在 TP 钱包内打开看板并连接签名人地址。"
+    : !onBsc ? "已连接钱包，请切换至 BSC 主网。"
+    : `已连接 ${address}${claimState ? owner ? "（多签签名人）" : "（不是本多签的签名人）" : ""}`;
+  const action = owner && onBsc ? makeTpAction(ethers, claimState, address) : null;
+  claimMarketingButton.textContent = action?.kind === "execute" ? "执行领取"
+    : owner && claimState.approved.includes(address) ? "已批准，等待其他签名人" : "批准领取";
+  claimMarketingButton.disabled = !action || claimBusy || claimLocked;
+}
+
+async function refreshClaimProgress() {
+  const version = ++claimReadVersion;
+  const snapshot = latestSnapshot;
+  const marketing = snapshot?.marketingWallet?.address;
+  claimState = null;
+  updateWalletStatus();
+  if (!marketing) {
+    claimProgress.textContent = "暂未读取到营销多签地址。";
     return;
   }
-  if (ordinaryWallet) {
-    const chain = ordinaryWallet.chainId === "0x38" ? "BSC 主网" : "非 BSC 主网";
-    walletStatus.textContent = `已连接个人钱包：${ordinaryWallet.address}（${chain}）。签名人直接调用会被拒绝，请在 Safe 多签内打开看板。`;
-  } else {
-    walletStatus.textContent = "尚未连接钱包。在 Safe 多签内打开看板可发起领取提案。";
+  if (snapshot.values.marketing?.ok && snapshot.values.marketing.value === 0n) {
+    claimProgress.textContent = "当前没有待领营销资金。";
+    return;
   }
+  try {
+    const state = await readTpClaim(ethers, provider, CONFIG, marketing);
+    if (version !== claimReadVersion || snapshot !== latestSnapshot) return;
+    claimState = state;
+    claimProgress.textContent = `链上已批准：${state.approved.length} 位 · 多签门槛：${state.threshold}/${state.owners.length} · 当前序号：${state.nonce}。`;
+  } catch {
+    if (version === claimReadVersion && snapshot === latestSnapshot) {
+      claimProgress.textContent = "暂无法核验多签进度或领取条件，请刷新后再试。";
+    }
+  }
+  updateWalletStatus();
 }
 
 async function syncWallet(accounts) {
@@ -96,13 +107,13 @@ async function syncWallet(accounts) {
     if (!provider?.request) return;
     const currentAccounts = accounts ?? await provider.request({ method: "eth_accounts" });
     const chainId = await provider.request({ method: "eth_chainId" });
-    if (version !== walletSyncVersion || safeSdk) return;
+    if (version !== walletSyncVersion) return;
     ordinaryWallet = Array.isArray(currentAccounts) && ethers.isAddress(currentAccounts[0])
       ? { address: ethers.getAddress(currentAccounts[0]), chainId }
       : null;
     updateWalletStatus();
   } catch {
-    if (version !== walletSyncVersion || safeSdk) return;
+    if (version !== walletSyncVersion) return;
     ordinaryWallet = null;
     updateWalletStatus();
     walletStatus.textContent = "无法读取钱包状态，请检查钱包后重试。";
@@ -110,10 +121,6 @@ async function syncWallet(accounts) {
 }
 
 async function connectWallet() {
-  if (safeSdk && safeInfo) {
-    updateWalletStatus();
-    return;
-  }
   if (!window.ethereum?.request) {
     walletStatus.textContent = "未检测到浏览器钱包，请使用安装钱包扩展的浏览器或钱包内置浏览器。";
     return;
@@ -133,64 +140,64 @@ async function connectWallet() {
   }
 }
 
-async function detectSafeApp() {
-  if (window.self === window.top) return;
-  try {
-    const { default: SafeAppsSDK } = await import("https://cdn.jsdelivr.net/npm/@safe-global/safe-apps-sdk@9.1.0/+esm");
-    const sdk = new SafeAppsSDK({ allowedDomains: [/^https:\/\/app\.safe\.global$/] });
-    const info = await Promise.race([
-      sdk.safe.getInfo(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("Safe 连接超时")), 5000))
-    ]);
-    if (!info || !ethers.isAddress(info.safeAddress)) throw new Error("无效 Safe 地址");
-    safeSdk = sdk;
-    safeInfo = info;
-    ordinaryWallet = null;
-    connectWalletButton.textContent = "已连接 Safe";
-    updateWalletStatus();
-  } catch {
-    walletStatus.textContent = "未能连接 Safe。请确认通过 Safe 官方网站的自定义应用打开看板。";
-  }
-}
-
 async function claimMarketing() {
-  if (!safeSdk || claimBusy || proposalLocked) return;
+  if (!claimState || !ordinaryWallet || claimBusy || claimLocked) return;
+  const initial = claimState;
+  const { address } = ordinaryWallet;
+  const injected = window.ethereum;
   claimBusy = true;
   updateWalletStatus();
-  claimStatus.textContent = "正在核对 Safe、链上营销地址和领取条件，不会自动发送交易。";
-  let confirmed = false;
+  claimStatus.textContent = "正在核对多签序号、签名权限和交易内容。";
+  let sending = false;
   try {
-    const info = await safeSdk.safe.getInfo();
-    const prepared = await prepareMarketingClaim(ethers, provider, CONFIG, info);
-    const text = `发起营销领取多签提案？\n\nSafe：${prepared.marketingWallet}\n奖励合约：${prepared.transaction.to}\n当前待领取：${ethers.formatEther(prepared.amount)} BNB\n\n实际领取金额以执行时为准，资金只进入营销 Safe。请先确认 Safe 队列没有重复提案。`;
-    if (!window.confirm(text)) {
-      claimStatus.textContent = "已取消，未提交提案。";
+    const current = await readTpClaim(ethers, provider, CONFIG, initial.marketingWallet);
+    const action = makeTpAction(ethers, current, address);
+    if (current.hash !== initial.hash || !action || action.kind !== makeTpAction(ethers, initial, address)?.kind) {
+      claimStatus.textContent = "多签进度已变化，请按刷新后的按钮操作。";
       return;
     }
-    confirmed = true;
-    proposalLocked = true;
-    claimStatus.textContent = "正在向 Safe 请求创建提案，请在 Safe 中核对并确认。";
-    const result = await submitMarketingClaim(ethers, provider, CONFIG, safeSdk);
-    claimStatus.textContent = `Safe 已返回提案编号 ${result.safeTxHash}。这不代表资金已到账；请在 Safe 队列完成审批和执行，并核对链上交易结果。`;
-    void refresh();
+    const tx = { from: address, to: current.marketingWallet, value: "0x0", data: action.data };
+    const simulated = await provider.call({ ...tx, blockTag: current.blockNumber });
+    if (action.kind === "execute" && !ethers.AbiCoder.defaultAbiCoder().decode(["bool"], simulated)[0]) {
+      throw new Error("执行预检失败。");
+    }
+    const [accounts, chain] = await Promise.all([
+      injected.request({ method: "eth_accounts" }), injected.request({ method: "eth_chainId" })
+    ]);
+    if (chain !== "0x38" || accounts[0]?.toLowerCase() !== address.toLowerCase()) {
+      claimStatus.textContent = "钱包账户或网络已切换，未发送交易。";
+      return;
+    }
+    const verb = action.kind === "execute" ? "执行领取" : "批准领取";
+    claimStatus.textContent = `请在钱包确认${verb}。收款仅限营销多签 ${current.marketingWallet}。`;
+    sending = true;
+    const hash = await injected.request({ method: "eth_sendTransaction", params: [tx] });
+    if (!ethers.isHexString(hash, 32)) throw new Error("未返回交易哈希。");
+    claimStatus.textContent = `已提交 ${hash}，等待链上确认。`;
+    const receipt = await provider.waitForTransaction(hash, 1, 120000);
+    if (!receipt) throw new Error("未取得回执。");
+    if (receipt.status !== 1) {
+      claimStatus.textContent = `交易已确认失败：${hash}。`;
+    } else if (action.kind === "execute") {
+      const amount = verifyTpExecution(ethers, receipt, current);
+      claimLocked = amount === null;
+      claimStatus.textContent = amount === null ? `未核实到账，请检查回执：${hash}。`
+        : `领取成功：${ethers.formatEther(amount)} BNB 已进入营销多签。`;
+    } else {
+      claimStatus.textContent = `批准交易已确认：${hash}。请查看刷新后的链上进度。`;
+    }
   } catch (error) {
-    const known = [
-      "无法核实多签地址，请在 Safe 中重新打开看板。",
-      "请在 Safe 中切换至 BSC 主网。",
-      "当前 Safe 不是链上配置的营销地址，不能发起领取。",
-      "只读节点不是 BSC 主网，已停止操作。",
-      "无法读取最新区块，已停止操作。",
-      "金库与奖励合约不匹配，已停止操作。",
-      "当前没有可领取的营销资金。",
-      "领取预检失败，未提交多签提案，请核对链上状态。",
-      "预检期间区块发生变化，请重试。"
-    ];
-    claimStatus.textContent = confirmed
-      ? "提案提交状态未确认或已取消。请先核对 Safe 队列，避免重复提案；确认后刷新页面再操作。"
-      : (known.includes(error?.message) ? error.message : "领取预检失败，未提交提案。请检查网络和 Safe 状态。");
+    const cancelled = error?.code === 4001 || error?.code === "ACTION_REJECTED";
+    claimLocked = sending && !cancelled;
+    claimStatus.textContent = cancelled ? "已取消钱包确认。"
+      : claimLocked ? "提交结果不明，请先在 TP 核对交易记录，再重新打开看板。"
+      : "预检未通过，没有发送交易。请刷新后重试。";
   } finally {
     claimBusy = false;
+    claimState = null;
     updateWalletStatus();
+    if (sending && !busy) void refresh();
+    else void refreshClaimProgress();
   }
 }
 
@@ -275,6 +282,7 @@ async function refresh() {
   try {
     const snapshot = await loadSnapshot(ethers, provider);
     latestSnapshot = snapshot;
+    void refreshClaimProgress();
     const { display, failures } = makeDisplay(ethers, snapshot);
     const assessment = assessPrizeBalances(snapshot);
     for (const node of nodes) {
@@ -352,4 +360,3 @@ window.setInterval(() => {
   if (!document.hidden) refresh();
 }, 30000);
 refresh();
-void detectSafeApp();
