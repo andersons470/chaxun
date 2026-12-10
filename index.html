@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>世界礼物 | 内部资金看板</title>
   <link rel="stylesheet" href="./style.css?v=20261210-safe-claim">
-  <script type="module" src="./dashboard.js?v=20261210-buyback-breakdown-v1"></script>
+  <script type="module" src="./dashboard.js?v=20261210-tp-multisig-v1"></script>
 </head>
 <body>
   <header class="header">
@@ -17,7 +17,7 @@
     <div class="header-actions">
       <button id="connect-wallet" class="secondary" type="button">连接钱包</button>
       <button id="refresh" type="button">刷新数据</button>
-      <p id="wallet-status" class="footnote" role="status" aria-live="polite">尚未连接钱包。在 Safe 多签内打开看板可发起领取提案。</p>
+      <p id="wallet-status" class="footnote" role="status" aria-live="polite">尚未连接钱包。请在 TP 钱包内打开看板并连接签名人地址。</p>
     </div>
   </header>
 
@@ -62,10 +62,10 @@
         <div class="claim-box">
           <strong>领取营销资金</strong>
           <div class="claim-actions">
-            <button id="claim-marketing" type="button" disabled>发起营销领取提案</button>
-            <a id="open-safe" href="https://app.safe.global/" target="_blank" rel="noopener noreferrer">打开 Safe 多签 ↗</a>
+            <button id="claim-marketing" type="button" disabled>批准领取</button>
           </div>
-          <p id="claim-status" class="footnote" role="status" aria-live="polite">领取到链上配置的营销多签，须在 Safe 中审批并执行；不是转入连接的个人钱包。提交前请先检查 Safe 队列，避免重复提案。</p>
+          <p id="claim-progress" class="footnote" role="status">等待查询链上批准进度。</p>
+          <p id="claim-status" class="footnote" role="status" aria-live="polite">两位签名人分别批准，另一位可直接执行。资金只进入营销多签；批准和执行分别支付 Gas。</p>
         </div>
       </div>
       <div class="funds-group">
