@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>世界礼物 | 内部资金看板</title>
   <link rel="stylesheet" href="./style.css?v=20261210-safe-claim">
-  <script type="module" src="./dashboard.js?v=20261210-wallet-connect"></script>
+  <script type="module" src="./dashboard.js?v=20261210-buyback-breakdown-v1"></script>
 </head>
 <body>
   <header class="header">
@@ -130,7 +130,7 @@
       </div>
       <div class="metrics">
         <div><span>交易税 20% 回购池</span><strong data-value="taxBuyback">—</strong><small>待按规则回购销毁</small></div>
-        <div><span>销毁回购池</span><strong data-value="burnBuyback">—</strong><small>其他分流形成的销毁回购</small></div>
+        <div><span>销毁回购池</span><strong data-value="burnBuyback">—</strong><small>来自订单固定分账和未发出奖励的分流</small></div>
         <div><span>用户锁仓回购</span><strong data-value="userBuyback">—</strong><small>待回购 BNB</small></div>
         <div><span>回购重试队列</span><strong data-value="swapRetryBnb">—</strong><small>队列任务 <b data-value="swapRetryCount">—</b> 条</small></div>
         <div><span>已锁定税收回购预算</span><strong data-value="taxBudget">—</strong><small>包含在交易税回购池中，不重复相加</small></div>
@@ -140,9 +140,9 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section id="buyback-history" class="panel">
       <div class="section-heading">
-        <div><h2>累计已回购 BNB</h2><p>按成功回购事件统计，失败和排队中的任务不计入。</p></div>
+        <div><h2>累计已回购 BNB</h2><p>合计为上链成功的五类回购支出之和，不含已入池但未花费的资金。</p></div>
         <button id="history-recalculate" class="secondary" type="button" disabled>重新统计</button>
       </div>
       <p id="history-status" class="footnote" role="status" aria-live="polite">等待读取区块后扫描历史事件。</p>
@@ -151,9 +151,31 @@
         <div><span>羊群分红回购</span><strong data-history="dividend">—</strong></div>
         <div><span>三羊礼池回购</span><strong data-history="world">—</strong></div>
         <div><span>用户锁仓回购</span><strong data-history="user">—</strong></div>
-        <div><span>销毁回购</span><strong data-history="burn">—</strong></div>
-        <div><span>交易税 20% 回购</span><strong data-history="tax">—</strong></div>
+        <div><span>销毁回购已花费</span><strong data-history="burn">—</strong></div>
+        <div><span>交易税 20% 回购已花费</span><strong data-history="tax">—</strong></div>
       </div>
+      <h3>销毁回购：钱从哪里来</h3>
+      <p class="footnote">订单固定划出 5%。直推或公排礼赏未能发出时，只将未发出的奖励金额的 50% 划入销毁回购，不是再扣整笔订单的 50%。</p>
+      <div class="metrics compact">
+        <div><span>订单固定 5%</span><strong data-history-detail="burnOrder">—</strong></div>
+        <div><span>公排礼赏烧伤分流</span><strong data-history-detail="burnMatrix">—</strong></div>
+        <div><span>直推奖励未发出分流</span><strong data-history-detail="burnDirect">—</strong></div>
+        <div><span>累计入池</span><strong data-history-detail="burnFunded">—</strong></div>
+        <div><span>已花费</span><strong data-history-detail="burn">—</strong></div>
+        <div><span>同区块池内剩余</span><strong data-history-detail="burnPending">—</strong></div>
+        <div><span>成功回购次数</span><strong data-history-count="burnExecutions">—</strong></div>
+        <div><span>链上交易笔数</span><strong data-history-count="burnTransactions">—</strong></div>
+        <div><span>本类回购实际转入黑洞</span><strong id="burn-history-tokens">—</strong></div>
+      </div>
+      <p id="burn-history-check" class="footnote">等待同区块对账。</p>
+      <h3>交易税 20% 回购：独立账本</h3>
+      <p class="footnote">这笔资金来自交易税分配，不包含在上面的销毁回购入池里。已花费为 0 时，仍可能已有资金入池。</p>
+      <div class="metrics compact">
+        <div><span>累计入池</span><strong data-history-detail="taxFunded">—</strong></div>
+        <div><span>已花费</span><strong data-history-detail="tax">—</strong></div>
+        <div><span>同区块池内剩余</span><strong data-history-detail="taxPending">—</strong></div>
+      </div>
+      <p id="tax-history-check" class="footnote">等待同区块对账。</p>
       <p class="footnote">首次打开需分段扫描链上历史；后续使用本机缓存并检查区块，统计会落后最新区块至少 20 块。</p>
     </section>
 
