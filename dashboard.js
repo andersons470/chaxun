@@ -61,12 +61,14 @@ function setStatus(text, kind) {
 function updateWalletStatus() {
   claimMarketingButton.disabled = true;
   const address = ordinaryWallet?.address;
-  connectWalletButton.textContent = address ? `${address.slice(0, 6)}...${address.slice(-4)}` : "连接钱包";
+  connectWalletButton.textContent = address ? `${address.slice(0, 6)}...${address.slice(-4)}` : "连接我的签名钱包";
   const owner = address && claimState?.owners.includes(address);
   const onBsc = ordinaryWallet?.chainId === "0x38";
-  walletStatus.textContent = !address ? "请在 TP 钱包内打开看板并连接签名人地址。"
+  walletStatus.textContent = !address ? "请在 TP 中选中你绑定的签名钱包，然后连接看板。不要选择营销多签合约地址。"
     : !onBsc ? "已连接钱包，请切换至 BSC 主网。"
-    : `已连接 ${address}${claimState ? owner ? "（多签签名人）" : "（不是本多签的签名人）" : ""}`;
+    : `已连接 ${address}${address === latestSnapshot?.marketingWallet?.address
+      ? "（这是营销多签合约，请切换到你绑定的签名钱包）"
+      : claimState ? owner ? "（已核验为绑定的签名钱包）" : "（未绑定到本营销多签）" : ""}`;
   const action = owner && onBsc ? makeTpAction(ethers, claimState, address) : null;
   claimMarketingButton.textContent = action?.kind === "execute" ? "执行领取"
     : owner && claimState.approved.includes(address) ? "已批准，等待其他签名人" : "批准领取";
