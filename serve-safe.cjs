@@ -11,6 +11,7 @@ const files = new Map([
   ["/dashboard.js", ["dashboard.js", "text/javascript; charset=utf-8"]],
   ["/dashboard-core.mjs", ["dashboard-core.mjs", "text/javascript; charset=utf-8"]],
   ["/buyback-history.mjs", ["buyback-history.mjs", "text/javascript; charset=utf-8"]],
+  ["/tp-marketing.mjs", ["tp-marketing.mjs", "text/javascript; charset=utf-8"]],
   ["/marketing-claim.mjs", ["marketing-claim.mjs", "text/javascript; charset=utf-8"]]
 ]);
 const icon = "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=" +
