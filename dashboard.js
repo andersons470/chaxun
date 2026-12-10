@@ -1,7 +1,7 @@
 import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.4/+esm";
 import { CONFIG, loadSnapshot, makeDisplay, assessPrizeBalances, assessSettlementProgress, formatAmount } from "./dashboard-core.mjs?v=20261210-safe-claim";
 import { HISTORY_CACHE_KEY, BUYBACK_CATEGORIES, loadBuybackHistory, serializeHistoryCache } from "./buyback-history.mjs?v=20261210-buyback-breakdown-v1";
-import { readTpClaim, makeTpAction, verifyTpExecution } from "./tp-marketing.mjs?v=20261210-tp-multisig-v1";
+import { readTpClaim, makeTpAction, verifyTpExecution, switchToBsc } from "./tp-marketing.mjs?v=20261210-tp-multisig-v3";
 
 const refreshButton = document.getElementById("refresh");
 const historyRecalculate = document.getElementById("history-recalculate");
@@ -123,16 +123,30 @@ async function syncWallet(accounts) {
 }
 
 async function connectWallet() {
-  if (!window.ethereum?.request) {
+  const injected = window.ethereum;
+  if (!injected?.request) {
     walletStatus.textContent = "未检测到浏览器钱包，请使用安装钱包扩展的浏览器或钱包内置浏览器。";
     return;
   }
   connectWalletButton.disabled = true;
   walletStatus.textContent = "请在钱包中确认连接。";
   try {
-    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    const accounts = await injected.request({ method: "eth_requestAccounts" });
     if (!Array.isArray(accounts) || !ethers.isAddress(accounts[0])) throw new Error("未获取到钱包地址。");
-    await syncWallet(accounts);
+    walletStatus.textContent = "正在检查钱包网络，必要时请确认切换至 BSC 主网。";
+    try {
+      const switched = await switchToBsc(injected);
+      await syncWallet();
+      if (!switched && ordinaryWallet?.chainId !== "0x38") {
+        walletStatus.textContent = "钱包还未切到 BSC 主网，请在 TP 手动切换。";
+      }
+    } catch (error) {
+      await syncWallet();
+      if (ordinaryWallet?.chainId !== "0x38") {
+        walletStatus.textContent = error?.code === 4001 ? "已取消切换网络，请在 TP 手动切换至 BSC 主网。"
+          : "无法自动切换网络，请在 TP 手动切换至 BSC 主网。";
+      }
+    }
   } catch (error) {
     walletStatus.textContent = error?.code === 4001 ? "已取消连接钱包。"
       : error?.code === -32002 ? "钱包已有待处理的连接请求，请打开钱包确认。"
